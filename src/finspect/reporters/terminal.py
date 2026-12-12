@@ -144,22 +144,47 @@ def render_resources(data):
 
 
 ## Files
-def render_files_surface(data):
+def render_files_surface(data, depth: str = "surface"):
     print_section("FILE DESCRIPTORS")
 
-    print_item("Total", data.get("num_fds", "-"))
-
+    total = data.get("num_fds", 0)
     summary = data.get("summary", {})
+    unreadable = data.get("unreadable", 0)
 
     labels = {
         "regular": "Regular files",
+        "file": "Files",
         "socket": "Sockets",
         "pipe": "Pipes",
+        "anon_inode": "Anonymous inodes",
+        "directory": "Directories",
+        "character_device": "Character devices",
+        "block_device": "Block devices",
         "other": "Other",
     }
 
-    for key, label in labels.items():
-        print_item(label, summary.get(key, 0))
+    classified = sum(summary.values())
+
+    print_item("Total", total)
+
+    for fd_type, count in sorted(summary.items()):
+        label = labels.get(
+            fd_type,
+            fd_type.replace("_", " ").capitalize(),
+        )
+        print_item(label, count)
+
+    if depth != "surface":
+        print_item("Classified", classified)
+        print_item("Unreadable", unreadable)
+
+    accounted = classified + unreadable
+
+    if accounted != total:
+        console.print(
+            f"  Accounting mismatch: {accounted}/{total}",
+            style=COLORS["warning"],
+        )
 
 def render_files_deep(data):
     print_section("FILE DESCRIPTORS")
@@ -190,9 +215,18 @@ def render_files(data, depth="surface"):
 
 
 def render_network(data):
+    if not data:
+        return
+
     connections = data.get("net_connections", [])
 
+    print_section("NETWORK")
+
+    namespace = data.get("namespace")
+    print_item("Network Namespace", namespace or "-")
+
     if not connections:
+        console.print("  [dim]No network connections found[/dim]")
         return
 
     listening = [
@@ -310,7 +344,7 @@ def render_terminal(data, pid=None, depth: str = "surface") -> str:
 
     try:
         console.print(
-            f"FinSpect · PID {pid or '-'}",
+            f"FINSpect · PID {pid or '-'}",
             style=COLORS["app"],
         )
 

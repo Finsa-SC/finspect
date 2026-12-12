@@ -32,22 +32,32 @@ def identify_fd(target: str, mode: int | None = None) -> str:
     return "other"
 
 
+
 def collect_surface(proc: psutil.Process) -> dict:
     descriptors = {}
+    unreadable = 0
     fd_path = f"/proc/{proc.pid}/fd"
 
-    for fd in os.listdir(fd_path):
+    fd_entries = os.listdir(fd_path)
+
+    for fd in fd_entries:
+        path = f"{fd_path}/{fd}"
+
         try:
-            target = os.readlink(f"{fd_path}/{fd}")
-            descriptors[identify_fd(target)] = (
-                descriptors.get(identify_fd(target), 0) + 1
-            )
-        except (OSError, PermissionError):
-            continue
+            target = os.readlink(path)
+            metadata = os.stat(path)
+
+            fd_type = identify_fd(target, metadata.st_mode)
+
+            descriptors[fd_type] = descriptors.get(fd_type, 0) + 1
+
+        except OSError:
+            unreadable += 1
 
     return {
-        "num_fds": proc.num_fds(),
+        "num_fds": len(fd_entries),
         "summary": descriptors,
+        "unreadable": unreadable,
     }
 
 
