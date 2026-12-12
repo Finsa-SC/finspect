@@ -50,18 +50,18 @@ def collect_data_by_pid(pid: int, collect: list[str] | None = None) -> dict:
             errors["files"] = str(e)
 
     # Parent-child relationships
-    if "parents" in requested or "all" in requested:
+    if "parent" in requested or "all" in requested:
         try:
-            data["parents"] = get_parent_relationship(process)
+            data["parent"] = get_parent_relationship(process)
         except psutil.Error as e:
-            errors["parents"] = str(e)
+            errors["parent"] = str(e)
 
     # Resource consumption
     if "resource" in requested or "all" in requested:
         try:
-            data["resources"] = get_resource_consumption(process)
+            data["resource"] = get_resource_consumption(process)
         except psutil.Error as e:
-            errors["resources"] = str(e)
+            errors["resource"] = str(e)
 
     if errors:
         data["_errors"] = errors

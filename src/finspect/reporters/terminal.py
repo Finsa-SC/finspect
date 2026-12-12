@@ -171,6 +171,40 @@ def render_network(data):
     if other_count > 0:
         print_item("Other connections", other_count)
 
+def render_parents(data, limit=5):
+    parent = data.get("parent")
+    parents = data.get("parents", [])
+    children = data.get("children", [])
+
+    if not parent and not parents and not children:
+        return
+
+    print_section("PROCESS TREE")
+
+    if parent:
+        print_item("Parent", get_process_name(parent))
+
+    if parents:
+        console.print("  [bold]Ancestors[/bold]")
+
+        for proc in parents[:limit]:
+            console.print(f"    └─ {get_process_name(proc)}")
+
+        remaining = len(parents) - limit
+        if remaining > 0:
+            console.print(f"    [dim]+{remaining} more[/dim]")
+
+    if children:
+        console.print(f"  [bold]Children ({len(children)})[/bold]")
+
+        for proc in children[:limit]:
+            console.print(f"    └─ {get_process_name(proc)}")
+
+        remaining = len(children) - limit
+        if remaining > 0:
+            console.print(f"    [dim]+{remaining} more[/dim]")
+
+    print_item("Status", data.get("is_running", "-"))
 
 def render_terminal(data, pid=None):
     console.print(
@@ -179,18 +213,21 @@ def render_terminal(data, pid=None):
 
     identity = data.get("identity", {})
     execution = data.get("execution", {})
-    resources = data.get("resources", {})
+    resources = data.get("resource", {})
     network = data.get("network", {})
-    relationships = data.get("parents", {})
+    parents = data.get("parent", {})
 
-    if identity or execution or relationships:
-        render_process(identity, execution, relationships)
+    if identity or execution:
+        render_process(identity, execution, parents)
 
     if resources:
         render_resources(resources)
 
     if network:
         render_network(network)
+
+    if parents:
+        render_parents(parents)
 
     errors = data.get("_errors", {})
     if errors:
