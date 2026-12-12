@@ -1,209 +1,200 @@
 
 from datetime import datetime
-from typing import Any
 
-from rich import box
+import psutil
 from rich.console import Console
-from rich.panel import Panel
-from rich.table import Table
 from rich.text import Text
-
 
 console = Console()
 
 
-def format_value(value: Any) -> str:
-    """Convert values into readable terminal strings."""
-
+def format_bytes(value):
     if value is None:
         return "-"
 
-    if isinstance(value, bool):
-        return "Yes" if value else "No"
+    size = float(value)
 
-    if isinstance(value, datetime):
-        return value.strftime("%Y-%m-%d %H:%M:%S")
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if abs(size) < 1024:
+            return f"{size:.1f} {unit}"
+        size /= 1024
 
-    if isinstance(value, (list, tuple, set)):
-        if not value:
-            return "-"
+    return f"{size:.1f} PiB"
 
-        return ", ".join(format_value(item) for item in value)
 
+def get_field(value, key, default=None):
     if isinstance(value, dict):
-        if not value:
-            return "-"
+        return value.get(key, default)
 
-        return ", ".join(
-            f"{key}={format_value(item)}"
-            for key, item in value.items()
-        )
-
-    return str(value)
+    return getattr(value, key, default)
 
 
-def create_section(title: str) -> Table:
-    """Create a consistent section table."""
+def format_started(timestamp):
+    if timestamp is None:
+        return "-"
 
-    table = Table(
-        title=title,
-        title_style="bold cyan",
-        box=box.SIMPLE,
-        show_header=False,
-        expand=True,
-        padding=(0, 1),
-    )
-
-    table.add_column("Property", style="bold white", width=18)
-    table.add_column("Value", style="white")
-
-    return table
+    return datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def add_key_values(table: Table, data: dict) -> None:
-    """Add dictionary entries as property-value rows."""
+def format_endpoint(ip, port):
+    if not ip:
+        return "-"
 
-    for key, value in data.items():
-        # Environment variables can contain credentials and API keys.
-        if key.lower() in {"env", "environ", "environment"}:
-            continue
+    # IPv6 addresses need brackets when displaying a port.
+    if ":" in ip and not ip.startswith("["):
+        return f"[{ip}]:{port}"
 
-        table.add_row(
-            key.replace("_", " ").title(),
-            format_value(value),
-        )
+    return f"{ip}:{port}"
 
 
-def render_identity(data: dict) -> None:
-    table = create_section("PROCESS OVERVIEW")
-    add_key_values(table, data)
-    console.print(table)
+def print_section(title):
+    console.print(f"\n[bold cyan]{title}[/bold cyan]")
 
 
-def render_execution(data: dict) -> None:
-    table = create_section("EXECUTION")
-    add_key_values(table, data)
-    console.print(table)
+def print_item(label, value):
+    line = Text()
+    line.append(f"  {label}: ", style="bold")
+    line.append(str(value))
+    console.print(line)
 
 
-def render_network(data: dict) -> None:
-    connections = data.get("net_connections", [])
+def get_process_name(process):
+    if process is None:
+        return "-"
 
-    table = Table(
-        title="NETWORK",
-        title_style="bold cyan",
-        box=box.SIMPLE,
-        expand=True,
-    )
-
-    table.add_column("LOCAL ADDRESS", style="white")
-    table.add_column("REMOTE ADDRESS", style="white")
-    table.add_column("TYPE", style="cyan")
-    table.add_column("STATUS", style="green")
-
-    for connection in connections:
-        local = (
-            f"{connection.get('local_address', '-')}:"
-            f"{connection.get('local_port', '-')}"
-        )
-
-        remote_address = connection.get("remote_address")
-        remote_port = connection.get("remote_port")
-
-        remote = (
-            f"{remote_address}:{remote_port}"
-            if remote_address
-            else "-"
-        )
-
-        table.add_row(
-            local,
-            remote,
-            connection.get("type", "-"),
-            connection.get("status", "-"),
-        )
-
-    if not connections:
-        table.add_row("-", "-", "-", "No connections")
-
-    console.print(table)
+    try:
+        return f"{process.name()} ({process.pid})"
+    except psutil.Error:
+        return f"PID {process.pid}"
 
 
-def render_files(data: dict) -> None:
-    table = create_section("FILE DESCRIPTORS")
+def render_process(identity, execution, relationships):
+    print_section("PROCESS")
 
-    for key, value in data.items():
-        if isinstance(value, (list, tuple)):
-            table.add_row(
-                key.replace("_", " ").title(),
-                "\n".join(format_value(item) for item in value) or "-",
-            )
-        else:
-            table.add_row(
-                key.replace("_", " ").title(),
-                format_value(value),
-            )
-
-    console.print(table)
-
-
-def render_parents(data: dict) -> None:
-    table = create_section("PROCESS RELATIONSHIPS")
-    add_key_values(table, data)
-    console.print(table)
-
-
-def render_resources(data: dict) -> None:
-    table = create_section("RESOURCES")
-    add_key_values(table, data)
-    console.print(table)
-
-
-def render_errors(errors: dict) -> None:
-    table = create_section("COLLECTION ERRORS")
-    table.title_style = "bold red"
-
-    for category, error in errors.items():
-        table.add_row(category.title(), str(error))
-
-    console.print(table)
-
-
-def render_terminal(data: dict) -> None:
-    """Render collected process information in the terminal."""
-
-    title = Text("FinSpect", style="bold bright_cyan", justify="center")
-    subtitle = Text(
-        "Linux Process Inspector",
-        style="dim",
-        justify="center",
-    )
+    pid = identity.get("pid", "-")
+    name = identity.get("name", "-")
+    status = identity.get("status", "-")
+    username = identity.get("username", "-")
 
     console.print(
-        Panel(
-            Text.assemble(title, "\n", subtitle),
-            border_style="bright_blue",
-            box=box.ROUNDED,
-            padding=(1, 2),
-        )
+        f"  [bold]{name} ({pid})[/bold] · {status} · {username}"
     )
 
-    sections = [
-        ("identity", render_identity),
-        ("execution", render_execution),
-        ("network", render_network),
-        ("files", render_files),
-        ("parents", render_parents),
-        ("resources", render_resources),
+    parent = relationships.get("parent")
+    if parent is not None:
+        print_item("Parent", get_process_name(parent))
+    elif identity.get("ppid") is not None:
+        print_item("Parent PID", identity["ppid"])
+
+    print_item("Executable", execution.get("exe") or "-")
+    print_item("Command", " ".join(execution.get("cmdline") or []) or "-")
+    print_item("Working directory", execution.get("cwd") or "-")
+    print_item("Started", format_started(identity.get("create_time")))
+
+
+def render_resources(data):
+    print_section("RESOURCE")
+
+    memory_info = data.get("memory_info")
+    io = data.get("io")
+
+    rss = get_field(memory_info, "rss")
+    memory_percent = data.get("memory")
+    cpu_percent = data.get("cpu")
+
+    cpu = f"{cpu_percent:.1f}%" if cpu_percent is not None else "-"
+    memory = (
+        f"{format_bytes(rss)} ({memory_percent:.1f}%)"
+        if rss is not None and memory_percent is not None
+        else "-"
+    )
+
+    print_item("CPU", cpu)
+    print_item("Memory", memory)
+    print_item("Threads", data.get("num_threads", "-"))
+    print_item("File descriptors", data.get("fds", "-"))
+
+    read_bytes = get_field(io, "read_bytes")
+    write_bytes = get_field(io, "write_bytes")
+
+    if read_bytes is not None or write_bytes is not None:
+        print_item(
+            "I/O",
+            f"Read {format_bytes(read_bytes)} · "
+            f"Written {format_bytes(write_bytes)}",
+        )
+
+
+def render_network(data):
+    connections = data.get("net_connections", [])
+
+    if not connections:
+        return
+
+    listening = [
+        conn for conn in connections
+        if conn.get("status") == "LISTEN"
     ]
 
-    for category, renderer in sections:
-        section_data = data.get(category)
+    established = [
+        conn for conn in connections
+        if conn.get("status") == "ESTABLISHED"
+    ]
 
-        if section_data is not None:
-            renderer(section_data)
+    print_section("NETWORK")
 
-    errors = data.get("_errors")
+    if listening:
+        console.print("  [bold]Listening ports[/bold]")
 
+        for conn in listening:
+            local = format_endpoint(
+                conn.get("local_address"),
+                conn.get("local_port"),
+            )
+            console.print(f"    {local}")
+
+    if established:
+        console.print("  [bold]Established connections[/bold]")
+
+        for conn in established:
+            local = format_endpoint(
+                conn.get("local_address"),
+                conn.get("local_port"),
+            )
+            remote = format_endpoint(
+                conn.get("remote_address"),
+                conn.get("remote_port"),
+            )
+            console.print(f"    {local} -> {remote}")
+
+    other_count = len(connections) - len(listening) - len(established)
+    if other_count > 0:
+        print_item("Other connections", other_count)
+
+
+def render_terminal(data, pid=None):
+    console.print(
+        f"[bold cyan]FinSpect[/bold cyan] · PID {pid or '-'}"
+    )
+
+    identity = data.get("identity", {})
+    execution = data.get("execution", {})
+    resources = data.get("resources", {})
+    network = data.get("network", {})
+    relationships = data.get("parents", {})
+
+    if identity or execution or relationships:
+        render_process(identity, execution, relationships)
+
+    if resources:
+        render_resources(resources)
+
+    if network:
+        render_network(network)
+
+    errors = data.get("_errors", {})
     if errors:
-        render_errors(errors)
+        print_section("WARNINGS")
+
+        for category, error in errors.items():
+            console.print(f"  [yellow]{category}: {error}[/yellow]")

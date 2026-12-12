@@ -1,4 +1,3 @@
-
 import psutil
 from psutil import pid_exists
 
@@ -58,7 +57,7 @@ def collect_data_by_pid(pid: int, collect: list[str] | None = None) -> dict:
             errors["parents"] = str(e)
 
     # Resource consumption
-    if "resources" in requested or "all" in requested:
+    if "resource" in requested or "all" in requested:
         try:
             data["resources"] = get_resource_consumption(process)
         except psutil.Error as e:

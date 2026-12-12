@@ -1,6 +1,6 @@
 import argparse
 
-from finspect.collector.collect import collect_data_by_pid
+from finspect.collector.collector import collect_data_by_pid
 from finspect.collector.list import get_process
 from finspect.reporters.json import render_json
 from finspect.reporters.terminal import render_terminal
@@ -17,58 +17,87 @@ def print_process(args, processes: list[dict[str, str]]):
 
 def main() -> None:
     try:
+
         parser = argparse.ArgumentParser(
             prog="finspect",
-            description="Linux service inspection and information collector",
+            description=(
+                "FinSpect - Linux process inspection tool.\n"
+                "Inspect process identity, execution, network connections, "
+                "file descriptors, parent relationships, and resource usage."
+            ),
+            epilog=(
+                "Examples:\n"
+                "  finspect 4586\n"
+                "  finspect 4586 -c network resource\n"
+                "  finspect --list\n"
+                "  finspect --list python\n"
+                "  finspect 4586 -o json"
+            ),
+            formatter_class=argparse.RawDescriptionHelpFormatter,
         )
 
         parser.add_argument(
-            "-l",
-            "--list",
+            "-l", "--list",
+            metavar="FILTER",
             nargs="?",
             const="",
-            type=str,
             default=None,
-            help="Listing a running process"
-        )
-
-        parser.add_argument(
-            "-c",
-            "--collect",
-            nargs="+",
-            choices=["all", "identity", "execution", "network", "files", "parent", "resource"],
-            default=["all"],
-            help="Data collection"
-        )
-
-        parser.add_argument(
-            "-o",
-            "--output",
-            choices=["terminal", "json"],
             type=str,
-            default="terminal"
+            help="List running processes. Optionally filter by process name."
+        )
+
+        parser.add_argument(
+            "-c", "--collect",
+            metavar="CATEGORY",
+            nargs="+",
+            choices=[
+                "all",
+                "identity",
+                "execution",
+                "network",
+                "files",
+                "parent",
+                "resource",
+            ],
+            default=["all"],
+            help=(
+                "Select data categories to collect. "
+                "Available: all, identity, execution, network, "
+                "files, parent, resource. (default: all)"
+            )
+        )
+
+        parser.add_argument(
+            "-o", "--output",
+            metavar="FORMAT",
+            choices=["terminal", "json"],
+            default="terminal",
+            help="Output format: terminal or json. (default: terminal)"
         )
 
         parser.add_argument(
             "pid",
+            metavar="PID",
             nargs="?",
             type=int,
-            help="PID process to be checked"
+            help="Process ID to inspect. Required unless --list is used."
         )
 
         args = parser.parse_args()
 
-        # List process
         if args.list is not None:
             processes = get_process()
             print_process(args, processes)
-            return None
+            return
+
+        if args.pid is None:
+            parser.error("PID is required unless --list is used")
 
         data = collect_data_by_pid(args.pid, args.collect)
 
         match args.output:
             case "terminal"|"term"|"t":
-                render_terminal(data)
+                render_terminal(data, pid=args.pid)
             case "json":
                 render_json(data)
             case _:
@@ -77,4 +106,4 @@ def main() -> None:
     except Exception as e:
         print(e)
 
-    return None
+    return
