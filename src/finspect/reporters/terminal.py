@@ -1,12 +1,20 @@
-
 from datetime import datetime
 
 import psutil
 from rich.console import Console
 from rich.text import Text
+from rich.style import Style
 
 console = Console()
 
+# Deep Ocean palette
+COLORS = {
+    "app": Style(color="#38BDF8", bold=True),
+    "section": Style(color="#22D3EE", bold=True),
+    "key": Style(color="#7DD3FC", bold=True),
+    "muted": Style(color="#64748B"),
+    "warning": Style(color="yellow"),
+}
 
 def format_bytes(value):
     if value is None:
@@ -48,12 +56,15 @@ def format_endpoint(ip, port):
 
 
 def print_section(title):
-    console.print(f"\n[bold cyan]{title}[/bold cyan]")
+    console.print(
+        f"\n{title}",
+        style=COLORS["section"],
+    )
 
 
 def print_item(label, value):
     line = Text()
-    line.append(f"  {label}: ", style="bold")
+    line.append(f"  {label}: ", style=COLORS["key"])
     line.append(str(value))
     console.print(line)
 
@@ -80,11 +91,18 @@ def render_process(identity, execution, relationships):
         f"  [bold]{name} ({pid})[/bold] · {status} · {username}"
     )
 
-    parent = relationships.get("parent")
-    if parent is not None:
-        print_item("Parent", get_process_name(parent))
-    elif identity.get("ppid") is not None:
-        print_item("Parent PID", identity["ppid"])
+    uids = identity.get("uids")
+    gids = identity.get("gids")
+    if uids:
+        print_item(
+            "User",
+            f"{uids.real} (EUID: {uids.effective}, SUID: {uids.saved})"
+        )
+    if gids:
+        print_item(
+            "Group",
+            f"{gids.real} (EGID: {gids.effective}, SGID: {gids.saved})"
+        )
 
     print_item("Executable", execution.get("exe") or "-")
     print_item("Command", " ".join(execution.get("cmdline") or []) or "-")
@@ -144,19 +162,25 @@ def render_network(data):
     print_section("NETWORK")
 
     if listening:
-        console.print("  [bold]Listening ports[/bold]")
+        console.print("  Listening ports", style=COLORS["key"])
 
         for conn in listening:
+            protocol = get_protocol(conn)
             local = format_endpoint(
                 conn.get("local_address"),
                 conn.get("local_port"),
             )
-            console.print(f"    {local}")
+            console.print(f"    [{protocol}] {local}")
 
     if established:
-        console.print("  [bold]Established connections[/bold]")
+        console.print(
+            "  Established connections",
+            style=COLORS["key"],
+        )
 
         for conn in established:
+            protocol = get_protocol(conn)
+
             local = format_endpoint(
                 conn.get("local_address"),
                 conn.get("local_port"),
@@ -165,11 +189,22 @@ def render_network(data):
                 conn.get("remote_address"),
                 conn.get("remote_port"),
             )
-            console.print(f"    {local} -> {remote}")
+
+            console.print(f"    [{protocol}] {local} -> {remote}")
 
     other_count = len(connections) - len(listening) - len(established)
     if other_count > 0:
         print_item("Other connections", other_count)
+
+def get_protocol(conn):
+    protocols = {
+        "SOCK_STREAM": "TCP",
+        "SOCK_DGRAM": "UDP",
+        "SOCK_RAW": "RAW",
+    }
+
+    return protocols.get(conn.get("type"), conn.get("type", "UNKNOWN"))
+
 
 def render_parents(data, limit=5):
     parent = data.get("parent")
@@ -185,7 +220,7 @@ def render_parents(data, limit=5):
         print_item("Parent", get_process_name(parent))
 
     if parents:
-        console.print("  [bold]Ancestors[/bold]")
+        console.print("  Ancestors", style=COLORS["key"])
 
         for proc in parents[:limit]:
             console.print(f"    └─ {get_process_name(proc)}")
@@ -195,20 +230,27 @@ def render_parents(data, limit=5):
             console.print(f"    [dim]+{remaining} more[/dim]")
 
     if children:
-        console.print(f"  [bold]Children ({len(children)})[/bold]")
+        console.print(
+            f"  Children ({len(children)})",
+            style=COLORS["key"],
+        )
 
         for proc in children[:limit]:
             console.print(f"    └─ {get_process_name(proc)}")
 
         remaining = len(children) - limit
         if remaining > 0:
-            console.print(f"    [dim]+{remaining} more[/dim]")
+            console.print(
+                f"    +{remaining} more",
+                style=COLORS["muted"],
+            )
 
     print_item("Status", data.get("is_running", "-"))
 
 def render_terminal(data, pid=None):
     console.print(
-        f"[bold cyan]FinSpect[/bold cyan] · PID {pid or '-'}"
+        f"FinSpect · PID {pid or '-'}",
+        style=COLORS["app"],
     )
 
     identity = data.get("identity", {})
@@ -234,4 +276,7 @@ def render_terminal(data, pid=None):
         print_section("WARNINGS")
 
         for category, error in errors.items():
-            console.print(f"  [yellow]{category}: {error}[/yellow]")
+            console.print(
+                f"  {category}: {error}",
+                style=COLORS["warning"],
+            )
