@@ -30,6 +30,15 @@ def main() -> None:
         )
 
         parser.add_argument(
+            "-c",
+            "--collect",
+            nargs="+",
+            choices=["all", "identity", "execution", "network", "files", "parent", "resource"],
+            default=["all"],
+            help="Data collection"
+        )
+
+        parser.add_argument(
             "pid",
             nargs="?",
             type=int,
@@ -43,7 +52,8 @@ def main() -> None:
             processes = get_process()
             print_process(args, processes)
 
-        collect_data_by_pid(args.pid)
+        data = collect_data_by_pid(args.pid, args.collect)
+
 
     except Exception as e:
         print(e)

@@ -10,5 +10,3 @@ def get_process_execution(proc: psutil.Process) -> dict:
         "num_threads": proc.num_threads(),
         "env": proc.environ(),
     }
-
-print(get_process_execution(psutil.Process(3851)))

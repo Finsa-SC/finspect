@@ -1,13 +1,70 @@
+
 import psutil
 from psutil import pid_exists
 
 from finspect.collector.identity import get_identity
+from finspect.collector.execution import get_process_execution
+from finspect.collector.networks import get_network_connection
+from finspect.collector.file_descriptor import get_file_descriptor
+from finspect.collector.parents import get_parent_relationship
+from finspect.collector.resources import get_resource_consumption
 
 
-def collect_data_by_pid(pid: int):
+def collect_data_by_pid(pid: int, collect: list[str] | None = None) -> dict:
     if not pid_exists(pid):
-        raise RuntimeError(f"Process with PID {pid} does not found.")
+        raise ProcessLookupError(f"Process with PID {pid} does not exist.")
 
     process = psutil.Process(pid)
 
-    identity = get_identity(process)
+    # Default: collect everything
+    requested = set(collect or ["all"])
+
+    data = {}
+    errors = {}
+
+    # Identity
+    if "identity" in requested or "all" in requested:
+        try:
+            data["identity"] = get_identity(process)
+        except psutil.Error as e:
+            errors["identity"] = str(e)
+
+    # Execution
+    if "execution" in requested or "all" in requested:
+        try:
+            data["execution"] = get_process_execution(process)
+        except psutil.Error as e:
+            errors["execution"] = str(e)
+
+    # Network
+    if "network" in requested or "all" in requested:
+        try:
+            data["network"] = get_network_connection(process)
+        except psutil.Error as e:
+            errors["network"] = str(e)
+
+    # Files and file descriptors
+    if "files" in requested or "all" in requested:
+        try:
+            data["files"] = get_file_descriptor(process)
+        except psutil.Error as e:
+            errors["files"] = str(e)
+
+    # Parent-child relationships
+    if "parents" in requested or "all" in requested:
+        try:
+            data["parents"] = get_parent_relationship(process)
+        except psutil.Error as e:
+            errors["parents"] = str(e)
+
+    # Resource consumption
+    if "resources" in requested or "all" in requested:
+        try:
+            data["resources"] = get_resource_consumption(process)
+        except psutil.Error as e:
+            errors["resources"] = str(e)
+
+    if errors:
+        data["_errors"] = errors
+
+    return data
