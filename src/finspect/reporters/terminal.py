@@ -161,6 +161,8 @@ def render_network(data):
 
     print_section("NETWORK")
 
+    console.print(f"  Network Namespace: {data.get('namespace')}")
+
     if listening:
         console.print("  Listening ports", style=COLORS["key"])
 
