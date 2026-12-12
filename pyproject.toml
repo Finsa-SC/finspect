@@ -1,7 +1,15 @@
 [project]
 name = "finspect"
 version = "0.1.0"
-description = "Add your description here"
+description = "Linux service inspection and information collector"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "psutil>=7.2.2",
+]
+
+[project.scripts]
+finspect = "finspect.main:main"
+
+[tool.uv]
+package = true
