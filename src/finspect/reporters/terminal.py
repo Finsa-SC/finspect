@@ -1,6 +1,6 @@
 from datetime import datetime
 
-import psutil
+import io, shutil, sys, psutil
 from rich.console import Console
 from rich.text import Text
 from rich.style import Style
@@ -295,40 +295,58 @@ def render_parents(data, limit=5):
 
     print_item("Status", data.get("is_running", "-"))
 
-def render_terminal(data, pid=None, depth: str = "surface"):
-    console.print(
-        f"FinSpect · PID {pid or '-'}",
-        style=COLORS["app"],
+
+def render_terminal(data, pid=None, depth: str = "surface") -> str:
+    global console
+
+    previous_console = console
+    buffer = io.StringIO()
+
+    console = Console(
+        file=buffer,
+        width=shutil.get_terminal_size((80, 24)).columns,
+        force_terminal=sys.stdout.isatty(),
     )
 
-    identity = data.get("identity", {})
-    execution = data.get("execution", {})
-    resources = data.get("resource", {})
-    network = data.get("network", {})
-    parents = data.get("parent", {})
-    files = data.get("files", {})
+    try:
+        console.print(
+            f"FinSpect · PID {pid or '-'}",
+            style=COLORS["app"],
+        )
 
-    if identity or execution:
-        render_process(identity, execution, parents)
+        identity = data.get("identity", {})
+        execution = data.get("execution", {})
+        resources = data.get("resource", {})
+        network = data.get("network", {})
+        parents = data.get("parent", {})
+        files = data.get("files", {})
 
-    if resources:
-        render_resources(resources)
+        if identity or execution:
+            render_process(identity, execution, parents)
 
-    if network:
-        render_network(network)
+        if resources:
+            render_resources(resources)
 
-    if files:
-        render_files(files, depth)
+        if network:
+            render_network(network)
 
-    if parents:
-        render_parents(parents)
+        if files:
+            render_files(files, depth)
 
-    errors = data.get("_errors", {})
-    if errors:
-        print_section("WARNINGS")
+        if parents:
+            render_parents(parents)
 
-        for category, error in errors.items():
-            console.print(
-                f"  {category}: {error}",
-                style=COLORS["warning"],
-            )
+        errors = data.get("_errors", {})
+        if errors:
+            print_section("WARNINGS")
+
+            for category, error in errors.items():
+                console.print(
+                    f"  {category}: {error}",
+                    style=COLORS["warning"],
+                )
+
+        return buffer.getvalue()
+
+    finally:
+        console = previous_console
