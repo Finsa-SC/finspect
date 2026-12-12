@@ -76,6 +76,14 @@ def main() -> None:
         )
 
         parser.add_argument(
+            "--depth",
+            metavar="DEPTH",
+            choices=["surface", "deep"],
+            default="surface",
+            help="Inspection depth: surface or deep. (default: surface)",
+        )
+
+        parser.add_argument(
             "pid",
             metavar="PID",
             nargs="?",
@@ -93,11 +101,15 @@ def main() -> None:
         if args.pid is None:
             parser.error("PID is required unless --list is used")
 
-        data = collect_data_by_pid(args.pid, args.collect)
+        data = collect_data_by_pid(
+            args.pid,
+            args.collect,
+            depth=args.depth,
+        )
 
         match args.output:
             case "terminal"|"term"|"t":
-                render_terminal(data, pid=args.pid)
+                render_terminal(data, pid=args.pid, depth=args.depth)
             case "json":
                 render_json(data)
             case _:

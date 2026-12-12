@@ -143,6 +143,52 @@ def render_resources(data):
         )
 
 
+## Files
+def render_files_surface(data):
+    print_section("FILE DESCRIPTORS")
+
+    print_item("Total", data.get("num_fds", "-"))
+
+    summary = data.get("summary", {})
+
+    labels = {
+        "regular": "Regular files",
+        "socket": "Sockets",
+        "pipe": "Pipes",
+        "other": "Other",
+    }
+
+    for key, label in labels.items():
+        print_item(label, summary.get(key, 0))
+
+def render_files_deep(data):
+    print_section("FILE DESCRIPTORS")
+
+    descriptors = data.get("descriptors", [])
+
+    print_item("Total", data.get("num_fds", len(descriptors)))
+
+    if not descriptors:
+        console.print("  [dim]No file descriptors found[/dim]")
+        return
+
+    for descriptor in descriptors:
+        fd = descriptor.get("fd", "?")
+        fd_type = descriptor.get("type", "Unknown")
+
+        console.print(f"\n  [bold]FD {fd}[/bold]")
+
+        print_item("Type", fd_type)
+        print_item("Target", descriptor.get("target", "-"))
+        print_item("Access", descriptor.get("access", "-"))
+
+def render_files(data, depth="surface"):
+    if depth == "surface":
+        render_files_surface(data)
+    elif depth == "deep":
+        render_files_deep(data)
+
+
 def render_network(data):
     connections = data.get("net_connections", [])
 
@@ -249,7 +295,7 @@ def render_parents(data, limit=5):
 
     print_item("Status", data.get("is_running", "-"))
 
-def render_terminal(data, pid=None):
+def render_terminal(data, pid=None, depth: str = "surface"):
     console.print(
         f"FinSpect · PID {pid or '-'}",
         style=COLORS["app"],
@@ -260,6 +306,7 @@ def render_terminal(data, pid=None):
     resources = data.get("resource", {})
     network = data.get("network", {})
     parents = data.get("parent", {})
+    files = data.get("files", {})
 
     if identity or execution:
         render_process(identity, execution, parents)
@@ -269,6 +316,9 @@ def render_terminal(data, pid=None):
 
     if network:
         render_network(network)
+
+    if files:
+        render_files(files, depth)
 
     if parents:
         render_parents(parents)
