@@ -2,6 +2,9 @@ import argparse
 
 from finspect.collector.collect import collect_data_by_pid
 from finspect.collector.list import get_process
+from finspect.reporters.json import render_json
+from finspect.reporters.terminal import render_terminal
+
 
 def print_process(args, processes: list[dict[str, str]]):
     for proc in processes:
@@ -39,6 +42,14 @@ def main() -> None:
         )
 
         parser.add_argument(
+            "-o",
+            "--output",
+            choices=["terminal", "json"],
+            type=str,
+            default="terminal"
+        )
+
+        parser.add_argument(
             "pid",
             nargs="?",
             type=int,
@@ -51,9 +62,17 @@ def main() -> None:
         if args.list is not None:
             processes = get_process()
             print_process(args, processes)
+            return None
 
         data = collect_data_by_pid(args.pid, args.collect)
 
+        match args.output:
+            case "terminal"|"term"|"t":
+                render_terminal(data)
+            case "json":
+                render_json(data)
+            case _:
+                raise ValueError(f"Not supported output type: {args.output}")
 
     except Exception as e:
         print(e)
