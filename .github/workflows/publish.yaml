@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/finspect
+      url: https://pypi.org/p/finspect-linux
 
     permissions:
       id-token: write
