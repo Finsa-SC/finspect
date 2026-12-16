@@ -1,12 +1,20 @@
-
 from datetime import datetime
 
-import psutil
+import io, shutil, sys, psutil
 from rich.console import Console
 from rich.text import Text
+from rich.style import Style
 
 console = Console()
 
+# Deep Ocean palette
+COLORS = {
+    "app": Style(color="#38BDF8", bold=True),
+    "section": Style(color="#22D3EE", bold=True),
+    "key": Style(color="#7DD3FC", bold=True),
+    "muted": Style(color="#64748B"),
+    "warning": Style(color="yellow"),
+}
 
 def format_bytes(value):
     if value is None:
@@ -48,12 +56,15 @@ def format_endpoint(ip, port):
 
 
 def print_section(title):
-    console.print(f"\n[bold cyan]{title}[/bold cyan]")
+    console.print(
+        f"\n{title}",
+        style=COLORS["section"],
+    )
 
 
 def print_item(label, value):
     line = Text()
-    line.append(f"  {label}: ", style="bold")
+    line.append(f"  {label}: ", style=COLORS["key"])
     line.append(str(value))
     console.print(line)
 
@@ -80,11 +91,18 @@ def render_process(identity, execution, relationships):
         f"  [bold]{name} ({pid})[/bold] · {status} · {username}"
     )
 
-    parent = relationships.get("parent")
-    if parent is not None:
-        print_item("Parent", get_process_name(parent))
-    elif identity.get("ppid") is not None:
-        print_item("Parent PID", identity["ppid"])
+    uids = identity.get("uids")
+    gids = identity.get("gids")
+    if uids:
+        print_item(
+            "User",
+            f"{uids.real} (EUID: {uids.effective}, SUID: {uids.saved})"
+        )
+    if gids:
+        print_item(
+            "Group",
+            f"{gids.real} (EGID: {gids.effective}, SGID: {gids.saved})"
+        )
 
     print_item("Executable", execution.get("exe") or "-")
     print_item("Command", " ".join(execution.get("cmdline") or []) or "-")
@@ -125,10 +143,90 @@ def render_resources(data):
         )
 
 
+## Files
+def render_files_surface(data, depth: str = "surface"):
+    print_section("FILE DESCRIPTORS")
+
+    total = data.get("num_fds", 0)
+    summary = data.get("summary", {})
+    unreadable = data.get("unreadable", 0)
+
+    labels = {
+        "regular": "Regular files",
+        "file": "Files",
+        "socket": "Sockets",
+        "pipe": "Pipes",
+        "anon_inode": "Anonymous inodes",
+        "directory": "Directories",
+        "character_device": "Character devices",
+        "block_device": "Block devices",
+        "other": "Other",
+    }
+
+    classified = sum(summary.values())
+
+    print_item("Total", total)
+
+    for fd_type, count in sorted(summary.items()):
+        label = labels.get(
+            fd_type,
+            fd_type.replace("_", " ").capitalize(),
+        )
+        print_item(label, count)
+
+    if depth != "surface":
+        print_item("Classified", classified)
+        print_item("Unreadable", unreadable)
+
+    accounted = classified + unreadable
+
+    if accounted != total:
+        console.print(
+            f"  Accounting mismatch: {accounted}/{total}",
+            style=COLORS["warning"],
+        )
+
+def render_files_deep(data):
+    print_section("FILE DESCRIPTORS")
+
+    descriptors = data.get("descriptors", [])
+
+    print_item("Total", data.get("num_fds", len(descriptors)))
+
+    if not descriptors:
+        console.print("  [dim]No file descriptors found[/dim]")
+        return
+
+    for descriptor in descriptors:
+        fd = descriptor.get("fd", "?")
+        fd_type = descriptor.get("type", "Unknown")
+
+        console.print(f"\n  [bold]FD {fd}[/bold]")
+
+        print_item("Type", fd_type)
+        print_item("Target", descriptor.get("target", "-"))
+        print_item("Access", descriptor.get("access", "-"))
+
+def render_files(data, depth="surface"):
+    if depth == "surface":
+        render_files_surface(data)
+    elif depth == "deep":
+        render_files_deep(data)
+
+
 def render_network(data):
+    if not data:
+        return
+
     connections = data.get("net_connections", [])
 
+    print_section("NETWORK")
+
+    namespace = data.get("namespace")
+    print_item("Network Namespace", namespace or "-")
+
     if not connections:
+        console.print("  [dim]No network connections found[/dim]")
         return
 
     listening = [
@@ -143,20 +241,28 @@ def render_network(data):
 
     print_section("NETWORK")
 
+    console.print(f"  Network Namespace: {data.get('namespace')}")
+
     if listening:
-        console.print("  [bold]Listening ports[/bold]")
+        console.print("  Listening ports", style=COLORS["key"])
 
         for conn in listening:
+            protocol = get_protocol(conn)
             local = format_endpoint(
                 conn.get("local_address"),
                 conn.get("local_port"),
             )
-            console.print(f"    {local}")
+            console.print(f"    [{protocol}] {local}")
 
     if established:
-        console.print("  [bold]Established connections[/bold]")
+        console.print(
+            "  Established connections",
+            style=COLORS["key"],
+        )
 
         for conn in established:
+            protocol = get_protocol(conn)
+
             local = format_endpoint(
                 conn.get("local_address"),
                 conn.get("local_port"),
@@ -165,36 +271,116 @@ def render_network(data):
                 conn.get("remote_address"),
                 conn.get("remote_port"),
             )
-            console.print(f"    {local} -> {remote}")
+
+            console.print(f"    [{protocol}] {local} -> {remote}")
 
     other_count = len(connections) - len(listening) - len(established)
     if other_count > 0:
         print_item("Other connections", other_count)
 
+def get_protocol(conn):
+    protocols = {
+        "SOCK_STREAM": "TCP",
+        "SOCK_DGRAM": "UDP",
+        "SOCK_RAW": "RAW",
+    }
 
-def render_terminal(data, pid=None):
-    console.print(
-        f"[bold cyan]FinSpect[/bold cyan] · PID {pid or '-'}"
+    return protocols.get(conn.get("type"), conn.get("type", "UNKNOWN"))
+
+
+def render_parents(data, limit=5):
+    parent = data.get("parent")
+    parents = data.get("parents", [])
+    children = data.get("children", [])
+
+    if not parent and not parents and not children:
+        return
+
+    print_section("PROCESS TREE")
+
+    if parent:
+        print_item("Parent", get_process_name(parent))
+
+    if parents:
+        console.print("  Ancestors", style=COLORS["key"])
+
+        for proc in parents[:limit]:
+            console.print(f"    └─ {get_process_name(proc)}")
+
+        remaining = len(parents) - limit
+        if remaining > 0:
+            console.print(f"    [dim]+{remaining} more[/dim]")
+
+    if children:
+        console.print(
+            f"  Children ({len(children)})",
+            style=COLORS["key"],
+        )
+
+        for proc in children[:limit]:
+            console.print(f"    └─ {get_process_name(proc)}")
+
+        remaining = len(children) - limit
+        if remaining > 0:
+            console.print(
+                f"    +{remaining} more",
+                style=COLORS["muted"],
+            )
+
+    print_item("Status", data.get("is_running", "-"))
+
+
+def render_terminal(data, pid=None, depth: str = "surface") -> str:
+    global console
+
+    previous_console = console
+    buffer = io.StringIO()
+
+    console = Console(
+        file=buffer,
+        width=shutil.get_terminal_size((80, 24)).columns,
+        force_terminal=sys.stdout.isatty(),
     )
 
-    identity = data.get("identity", {})
-    execution = data.get("execution", {})
-    resources = data.get("resources", {})
-    network = data.get("network", {})
-    relationships = data.get("parents", {})
+    try:
+        console.print(
+            f"FINSpect · PID {pid or '-'}",
+            style=COLORS["app"],
+        )
 
-    if identity or execution or relationships:
-        render_process(identity, execution, relationships)
+        identity = data.get("identity", {})
+        execution = data.get("execution", {})
+        resources = data.get("resource", {})
+        network = data.get("network", {})
+        parents = data.get("parent", {})
+        files = data.get("files", {})
 
-    if resources:
-        render_resources(resources)
+        if identity or execution:
+            render_process(identity, execution, parents)
 
-    if network:
-        render_network(network)
+        if resources:
+            render_resources(resources)
 
-    errors = data.get("_errors", {})
-    if errors:
-        print_section("WARNINGS")
+        if network:
+            render_network(network)
 
-        for category, error in errors.items():
-            console.print(f"  [yellow]{category}: {error}[/yellow]")
+        if files:
+            render_files(files, depth)
+
+        if parents:
+            render_parents(parents)
+
+        errors = data.get("_errors", {})
+        if errors:
+            print_section("WARNINGS")
+
+            for category, error in errors.items():
+                console.print(
+                    f"  {category}: {error}",
+                    style=COLORS["warning"],
+                )
+
+        return buffer.getvalue()
+
+    finally:
+        console = previous_console

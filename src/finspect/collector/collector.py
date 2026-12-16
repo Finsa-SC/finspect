@@ -9,7 +9,11 @@ from finspect.collector.parents import get_parent_relationship
 from finspect.collector.resources import get_resource_consumption
 
 
-def collect_data_by_pid(pid: int, collect: list[str] | None = None) -> dict:
+def collect_data_by_pid(
+    pid: int,
+    collect: list[str] | None = None,
+    depth: str = "surface",
+) -> dict:
     if not pid_exists(pid):
         raise ProcessLookupError(f"Process with PID {pid} does not exist.")
 
@@ -45,23 +49,23 @@ def collect_data_by_pid(pid: int, collect: list[str] | None = None) -> dict:
     # Files and file descriptors
     if "files" in requested or "all" in requested:
         try:
-            data["files"] = get_file_descriptor(process)
+            data["files"] = get_file_descriptor(process, depth)
         except psutil.Error as e:
             errors["files"] = str(e)
 
     # Parent-child relationships
-    if "parents" in requested or "all" in requested:
+    if "parent" in requested or "all" in requested:
         try:
-            data["parents"] = get_parent_relationship(process)
+            data["parent"] = get_parent_relationship(process)
         except psutil.Error as e:
-            errors["parents"] = str(e)
+            errors["parent"] = str(e)
 
     # Resource consumption
     if "resource" in requested or "all" in requested:
         try:
-            data["resources"] = get_resource_consumption(process)
+            data["resource"] = get_resource_consumption(process)
         except psutil.Error as e:
-            errors["resources"] = str(e)
+            errors["resource"] = str(e)
 
     if errors:
         data["_errors"] = errors

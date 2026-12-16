@@ -3,6 +3,7 @@ import argparse
 from finspect.collector.collector import collect_data_by_pid
 from finspect.collector.list import get_process
 from finspect.reporters.json import render_json
+from finspect.reporters.pager import display_output
 from finspect.reporters.terminal import render_terminal
 
 
@@ -76,6 +77,29 @@ def main() -> None:
         )
 
         parser.add_argument(
+            "--depth",
+            metavar="DEPTH",
+            choices=["surface", "deep"],
+            default="surface",
+            help="Inspection depth: surface or deep. (default: surface)",
+        )
+
+        pager_group = parser.add_mutually_exclusive_group()
+        pager_group.add_argument(
+            "--pager",
+            dest="pager",
+            action="store_true",
+            help="Display terminal output using less.",
+        )
+        pager_group.add_argument(
+            "--no-pager",
+            dest="pager",
+            action="store_false",
+            help="Display output directly without a pager.",
+        )
+        parser.set_defaults(pager=False)
+
+        parser.add_argument(
             "pid",
             metavar="PID",
             nargs="?",
@@ -93,11 +117,23 @@ def main() -> None:
         if args.pid is None:
             parser.error("PID is required unless --list is used")
 
-        data = collect_data_by_pid(args.pid, args.collect)
+        data = collect_data_by_pid(
+            args.pid,
+            args.collect,
+            depth=args.depth,
+        )
 
         match args.output:
             case "terminal"|"term"|"t":
-                render_terminal(data, pid=args.pid)
+                output = render_terminal(
+                    data,
+                    pid=args.pid,
+                    depth=args.depth
+                )
+
+                display_output(
+                    output, use_pager=args.pager
+                )
             case "json":
                 render_json(data)
             case _:

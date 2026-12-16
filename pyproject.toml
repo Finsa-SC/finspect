@@ -1,5 +1,9 @@
+[build-system]
+requires = ["uv_build>=0.6.0,<0.12.0"]
+build-backend = "uv_build"
+
 [project]
-name = "finspect"
+name = "finspect-linux"
 version = "0.1.0"
 description = "Linux service inspection and information collector"
 readme = "README.md"
