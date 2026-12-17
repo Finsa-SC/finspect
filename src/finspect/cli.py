@@ -1,20 +1,13 @@
-import argparse
+import argparse, signal
 
 from finspect.collector.collector import collect_data_by_pid
-from finspect.collector.list import get_process
+from finspect.collector.list import get_process, print_process
 from finspect.reporters.json import render_json
 from finspect.reporters.pager import display_output
 from finspect.reporters.terminal import render_terminal
 
 
-def print_process(args, processes: list[dict[str, str]]):
-    for proc in processes:
-        if args.list.strip() and args.list not in proc['name']:
-            continue
-        print(
-            f"PID: {proc['pid']:<8} Status: {proc['status']:<10} Process: {proc['name']:<30} User: {proc['username']}")
-
-    return None
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 
 def main() -> None:
     try:
@@ -45,6 +38,25 @@ def main() -> None:
             default=None,
             type=str,
             help="List running processes. Optionally filter by process name."
+        )
+
+        parser.add_argument(
+            "--column",
+            metavar="COLUMN",
+            nargs="+",
+            choices=["pid", "username", "cpu", "memory", "status", "name"],
+            default=["pid", "username", "cpu", "memory", "status", "name"],
+            help="Kolom yang ditampilkan",
+        )
+
+        parser.add_argument(
+            "--sort",
+            metavar="SORT",
+            nargs="?",
+            choices=["cpu", "mem", "name", "pid", "username"],
+            type=str,
+            default="pid",
+            help=""
         )
 
         parser.add_argument(
@@ -109,8 +121,10 @@ def main() -> None:
 
         args = parser.parse_args()
 
+        ## List ==================================
         if args.list is not None:
-            processes = get_process()
+            reversed_list = True if args.sort in ("cpu", "mem") else False
+            processes = get_process(args.sort, reversed=reversed_list)
             print_process(args, processes)
             return
 
