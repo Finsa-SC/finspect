@@ -1,6 +1,6 @@
 import psutil
 
-def get_process(sort: str = "pid", reversed: bool = False):
+def get_process(sort: str = "pid", reversed_list: bool = False) -> list[dict]:
     processes = []
 
     for proc in psutil.process_iter(
@@ -14,7 +14,7 @@ def get_process(sort: str = "pid", reversed: bool = False):
         except (psutil.Error, AttributeError):
             continue
 
-    processes.sort(key=lambda p: p[sort], reverse=reversed)
+    processes.sort(key=lambda p: p[sort], reverse=reversed_list)
     return processes
 
 

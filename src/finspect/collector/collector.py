@@ -3,6 +3,7 @@ from psutil import pid_exists
 
 from finspect.collector.identity import get_identity
 from finspect.collector.execution import get_process_execution
+from finspect.collector.list import get_process
 from finspect.collector.networks import get_network_connection
 from finspect.collector.file_descriptor import get_file_descriptor
 from finspect.collector.parents import get_parent_relationship
@@ -14,6 +15,7 @@ def collect_data_by_pid(
     collect: list[str] | None = None,
     depth: str = "surface",
 ) -> dict:
+
     if not pid_exists(pid):
         raise ProcessLookupError(f"Process with PID {pid} does not exist.")
 
@@ -71,3 +73,35 @@ def collect_data_by_pid(
         data["_errors"] = errors
 
     return data
+
+
+def collect_data_by_sorted(arg: str) -> int:
+    if arg == "cpu":
+        return get_process("cpu", reversed_list=True)[0]['pid']
+    elif arg == "mem":
+        return get_process("mem", reversed_list=True)[0]['pid']
+
+    raise Exception(f"Unknow argument: %{arg}")
+
+def collect_data(
+    arg: str,
+    collect: list[str] | None = None,
+    depth: str = "surface"
+) -> dict:
+
+    pid = None
+
+    if arg.startswith("%"):
+        p = arg.lstrip("%")
+        pid = collect_data_by_sorted(p)
+    elif arg.isdigit():
+        pid = int(arg)
+
+    print(pid)
+    if pid is not None:
+        return collect_data_by_pid(pid, collect, depth)
+
+    raise RuntimeError(f"No process found with {arg}.")
+
+if __name__  == "__main__":
+    print(get_process("mem", reversed_list=False)[0]['pid'])

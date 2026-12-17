@@ -1,6 +1,6 @@
 import argparse, signal
 
-from finspect.collector.collector import collect_data_by_pid
+from finspect.collector.collector import collect_data_by_pid, collect_data
 from finspect.collector.list import get_process, print_process
 from finspect.reporters.json import render_json
 from finspect.reporters.pager import display_output
@@ -28,6 +28,14 @@ def main() -> None:
                 "  finspect 4586 -o json"
             ),
             formatter_class=argparse.RawDescriptionHelpFormatter,
+        )
+
+        parser.add_argument(
+            "process",
+            metavar="PROCESS",
+            nargs="?",
+            type=str,
+            help="Process to inspect. Required unless --list is used."
         )
 
         parser.add_argument(
@@ -111,28 +119,22 @@ def main() -> None:
         )
         parser.set_defaults(pager=False)
 
-        parser.add_argument(
-            "pid",
-            metavar="PID",
-            nargs="?",
-            type=int,
-            help="Process ID to inspect. Required unless --list is used."
-        )
-
         args = parser.parse_args()
 
+
         ## List ==================================
+        ## =======================================
         if args.list is not None:
             reversed_list = True if args.sort in ("cpu", "mem") else False
-            processes = get_process(args.sort, reversed=reversed_list)
+            processes = get_process(args.sort, reversed_list=reversed_list)
             print_process(args, processes)
             return
 
-        if args.pid is None:
-            parser.error("PID is required unless --list is used")
+        if args.process is None:
+            parser.error("Process argument is required unless --list is used")
 
-        data = collect_data_by_pid(
-            args.pid,
+        data = collect_data(
+            args.process,
             args.collect,
             depth=args.depth,
         )
@@ -141,7 +143,7 @@ def main() -> None:
             case "terminal"|"term"|"t":
                 output = render_terminal(
                     data,
-                    pid=args.pid,
+                    pid=args.process,
                     depth=args.depth
                 )
 
