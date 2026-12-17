@@ -97,11 +97,7 @@ def collect_data(
     elif arg.isdigit():
         pid = int(arg)
 
-    print(pid)
     if pid is not None:
         return collect_data_by_pid(pid, collect, depth)
 
     raise RuntimeError(f"No process found with {arg}.")
-
-if __name__  == "__main__":
-    print(get_process("mem", reversed_list=False)[0]['pid'])
