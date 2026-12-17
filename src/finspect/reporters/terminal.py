@@ -290,6 +290,7 @@ def get_protocol(conn):
 
 def render_parents(data, limit=5):
     parent = data.get("parent")
+    cgroup = data.get("cgroup")
     parents = data.get("parents", [])
     children = data.get("children", [])
 
@@ -300,6 +301,9 @@ def render_parents(data, limit=5):
 
     if parent:
         print_item("Parent", get_process_name(parent))
+
+    if cgroup:
+        print_item("CGroup", cgroup)
 
     if parents:
         console.print("  Ancestors", style=COLORS["key"])
