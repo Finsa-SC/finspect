@@ -290,10 +290,11 @@ def get_protocol(conn):
 def render_parents(data, limit=5):
     parent = data.get("parent")
     cgroup = data.get("cgroup")
+    cgroup_limits = data.get("cgroup_limits")
     parents = data.get("parents", [])
     children = data.get("children", [])
 
-    if not parent and not parents and not children:
+    if not parent and not parents and not children and not cgroup_limits:
         return
 
     print_section("PROCESS TREE")
@@ -302,7 +303,31 @@ def render_parents(data, limit=5):
         print_item("Parent", get_process_name(parent))
 
     if cgroup:
-        print_item("CGroup", cgroup)
+        print_item("CGroup", cgroup.strip())
+
+    if cgroup_limits:
+        console.print("  CGroup Limits", style=COLORS["key"])
+
+        mem = cgroup_limits.get("memory")
+        if mem:
+            usage_str = mem.get("usage") or "-"
+            limit_str = mem.get("limit") or "-"
+            pct_str = f" ({mem['usage_percent']}%)" if mem.get("usage_percent") is not None else ""
+            console.print(f"    └─ Memory: {usage_str} / {limit_str}{pct_str}")
+
+        cpu = cgroup_limits.get("cpu")
+        if cpu:
+            limit_cores = cpu.get("limit_cores")
+            cpu_time = cpu.get("total_cpu_time_sec")
+            extra = f" (total CPU time: {cpu_time}s)" if cpu_time is not None else ""
+            console.print(f"    └─ CPU Limit: {limit_cores} cores{extra}")
+
+        pids = cgroup_limits.get("pids")
+        if pids:
+            cur = pids.get("current")
+            max_pids = pids.get("limit")
+            cur_str = str(cur) if cur is not None else "-"
+            console.print(f"    └─ PIDs: {cur_str} / {max_pids}")
 
     if parents:
         console.print("  Ancestors", style=COLORS["key"])
