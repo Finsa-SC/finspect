@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "finspect-linux"
-version = "0.4.0"
+version = "0.5.0"
 description = "Linux service inspection and information collector"
 readme = "README.md"
 requires-python = ">=3.12"
