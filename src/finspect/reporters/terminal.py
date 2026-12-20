@@ -118,9 +118,8 @@ def render_resources(data):
 
     rss = get_field(memory_info, "rss")
     memory_percent = data.get("memory")
-    cpu_percent = data.get("cpu")
+    cpu = data.get("cpu")
 
-    cpu = f"{cpu_percent:.1f}%" if cpu_percent is not None else "-"
     memory = (
         f"{format_bytes(rss)} ({memory_percent:.1f}%)"
         if rss is not None and memory_percent is not None
